@@ -78,8 +78,8 @@ header h1 { font-family:Georgia,serif; font-size:19px; color:#fff; }
   <div style="background:#fff;padding:15px;border-radius:16px;border:1px solid rgba(212,175,55,.3);display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;"><div><h2 style="font-family:Georgia,serif;font-size:18px;color:var(--ed);">Antrean Pesanan Masuk</h2><p style="font-size:11.5px;color:#6b7280;">Otomatis terhubung ke database</p></div><span style="background:#dcfce7;color:#166534;padding:4px 11px;border-radius:99px;font-size:11px;font-weight:700;">&#9679; LIVE</span></div>
   <div id="oBox"><p style="text-align:center;color:#9ca3af;padding:30px 0;">Belum ada pesanan masuk...</p></div>
 </section>
-<script>
-const DB = "https://firebasedatabase.app";
+  <script>
+const DB = "https://" + "mie-ayam-ny93-default-rtdb" + ".asia-southeast1.firebasedatabase.app/orders";
 const menus = [
   {id:'m1',name:'Mie Ayam Jakarta',price:13000,cat:'Mie',desc:'Mie ayam khas olahan Ny. 93'},
   {id:'m2',name:'Mie Goreng Tek-Tek',price:13000,cat:'Mie',desc:'Mie goreng gurih bumbu tek-tek'},
@@ -119,7 +119,7 @@ const tops = [
   {id:'t7',name:'Saus Bangkok',price:1500,cat:'Top'},{id:'t8',name:'Saus Mentai',price:3000,cat:'Top'},
   {id:'t9',name:'Mozarella Cheese',price:5000,cat:'Top'},{id:'t10',name:'Kuah',price:1500,cat:'Top'}
 ];
-  let cart={}, oType='Dine In', cCat='Semua', kTimer=null, isK=false;
+    let cart={}, oType='Dine In', cCat='Semua', kTimer=null, isK=false;
 function render() {
   document.getElementById('mList').innerHTML = menus.filter(m=>cCat==='Semua'||m.cat===cCat).map(m=>{
     const q = cart[m.id]?cart[m.id].qty:0;
