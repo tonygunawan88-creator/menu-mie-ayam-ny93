@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Pangsit Mie Ayam Ny. 93</title>
   <link rel="manifest" href="/manifest.json">
-<link rel="icon" type="image/svg+xml" href="/icon.svg">
+<link rel="icon" type="image/png" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
 <meta name="theme-color" content="#0f2419">
 <style>
 :root { --ed:#0f2419; --em:#183626; --gd:#d4af37; --gl:#f3e5ab; --cr:#f8f6f0; }
@@ -191,6 +192,7 @@ async function loadOrd() {
 async function updSt(k,s){ await fetch(`${DB}/${k}.json`,{method:'PATCH',body:JSON.stringify({status:s})}); loadOrd(); }
 async function delOrd(k){ if(confirm('Hapus pesanan ini?')){ await fetch(`${DB}/${k}.json`,{method:'DELETE'}); loadOrd(); } }
 render();
+    if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js'); }
 </script>
 </body>
 </html>
