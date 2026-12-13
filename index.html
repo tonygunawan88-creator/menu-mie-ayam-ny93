@@ -123,7 +123,7 @@ const tops = [
   {id:'t7',name:'Saus Bangkok',price:1500,cat:'Top'},{id:'t8',name:'Saus Mentai',price:3000,cat:'Top'},
   {id:'t9',name:'Mozarella Cheese',price:5000,cat:'Top'},{id:'t10',name:'Kuah',price:1500,cat:'Top'}
 ];
-    let cart={}, oType='Dine In', cCat='Semua', kTimer=null, isK=false;
+    let cart={}, oType='Dine In', cCat='Semua', kTimer=null, isK=false, editId=null, allOrders={};
 function render() {
   document.getElementById('mList').innerHTML = menus.filter(m=>cCat==='Semua'||m.cat===cCat).map(m=>{
     const q = cart[m.id]?cart[m.id].qty:0;
@@ -139,7 +139,10 @@ function upd(id,d) {
   const it = [...menus,...tops].find(i=>i.id===id);
   if(!cart[id]) cart[id]={...it,qty:0};
   cart[id].qty+=d; if(cart[id].qty<=0) delete cart[id];
-  render(); const {sub,qty}=calc();
+  render(); updBar();
+}
+function updBar() {
+  const {sub,qty}=calc();
   document.getElementById('cBar').classList.toggle('hidden',qty===0);
   document.getElementById('tQty').innerText=qty; document.getElementById('tPrc').innerText='Rp '+sub.toLocaleString('id-ID');
 }
@@ -159,40 +162,61 @@ function sum() {
   h+=`<div style="display:flex;justify-content:space-between;font-weight:800;font-size:15px;color:var(--ed);border-top:1px solid #dcd7ca;padding-top:7px;margin-top:5px;"><span>Total Bayar</span><span>Rp ${tot.toLocaleString('id-ID')}</span></div>`;
   document.getElementById('oSum').innerHTML=h;
 }
-function openM() { sum(); document.getElementById('mChk').classList.remove('hidden'); }
+function openM() { sum(); document.getElementById('bSub').innerText=editId?'Simpan Perubahan':'Kirim ke Kasir'; document.getElementById('mChk').classList.remove('hidden'); }
 function closeM() { document.getElementById('mChk').classList.add('hidden'); }
 async function sendOrd() {
   const nm = document.getElementById('cName').value.trim(); if(!nm) return alert('Mohon isi Nama Pemesan!');
-  const b = document.getElementById('bSub'); b.innerText='Mengirim...'; b.disabled=true;
+  const b = document.getElementById('bSub'); b.innerText='Menyimpan...'; b.disabled=true;
   const {tot,pkg}=calc();
+  const payload = {customerName:nm,orderType:oType,note:document.getElementById('cNote').value.trim(),items:Object.values(cart),packagingFee:pkg,total:tot};
   try {
-    const r = await fetch(DB+'.json',{method:'POST',body:JSON.stringify({customerName:nm,orderType:oType,note:document.getElementById('cNote').value.trim(),items:Object.values(cart),packagingFee:pkg,total:tot,status:'Menunggu Bayar',timeString:new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})})});
-    if(!r.ok) throw new Error('Gagal terhubung');
-    closeM(); document.getElementById('okName').innerText=nm; document.getElementById('mOk').classList.remove('hidden');
-  } catch(e) { alert('Error: '+e.message); } finally { b.innerText='Kirim ke Kasir'; b.disabled=false; }
+    if(editId) {
+      await fetch(`${DB}/${editId}.json`,{method:'PATCH',body:JSON.stringify(payload)});
+      closeM(); rstOrd(); editId=null; toggleKasir(true);
+    } else {
+      payload.status='Menunggu Bayar'; payload.timeString=new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
+      const r = await fetch(DB+'.json',{method:'POST',body:JSON.stringify(payload)});
+      if(!r.ok) throw new Error('Gagal terhubung');
+      closeM(); document.getElementById('okName').innerText=nm; document.getElementById('mOk').classList.remove('hidden');
+    }
+  } catch(e) { alert('Error: '+e.message); } finally { b.disabled=false; }
 }
-function rstOrd() { cart={}; document.getElementById('cName').value=''; document.getElementById('cNote').value=''; document.getElementById('mOk').classList.add('hidden'); document.getElementById('cBar').classList.add('hidden'); render(); }
-function toggleKasir() {
-  if(!isK && prompt('Masukkan PIN Kasir (Default: 1234):')!=='1234') return alert('PIN salah!');
+function rstOrd() { cart={}; editId=null; document.getElementById('cName').value=''; document.getElementById('cNote').value=''; document.getElementById('mOk').classList.add('hidden'); document.getElementById('cBar').classList.add('hidden'); setT('Dine In'); render(); }
+function toggleKasir(skipPin) {
+  if(!isK && !skipPin && prompt('Masukkan PIN Kasir (Default: 1234):')!=='1234') return alert('PIN salah!');
   isK=!isK; document.getElementById('vCust').classList.toggle('hidden',isK); document.getElementById('vKasir').classList.toggle('hidden',!isK);
   document.getElementById('btnM').innerText=isK?'Tampilan Menu':'Mode Kasir';
   if(isK){ loadOrd(); kTimer=setInterval(loadOrd,4000); } else if(kTimer) clearInterval(kTimer);
 }
+function editOrd(k) {
+  const o = allOrders[k]; if(!o) return;
+  editId = k; cart = {};
+  (o.items||[]).forEach(i => { cart[i.id] = {...i}; });
+  document.getElementById('cName').value = o.customerName;
+  document.getElementById('cNote').value = o.note || '';
+  setT(o.orderType || 'Dine In');
+  isK = false; if(kTimer) clearInterval(kTimer);
+  document.getElementById('vKasir').classList.add('hidden');
+  document.getElementById('vCust').classList.remove('hidden');
+  document.getElementById('btnM').innerText = 'Batal Edit (Ke Kasir)';
+  document.getElementById('btnM').onclick = () => { rstOrd(); document.getElementById('btnM').onclick = ()=>toggleKasir(); toggleKasir(true); };
+  render(); updBar();
+}
 async function loadOrd() {
   const box=document.getElementById('oBox');
   try {
-    const r=await fetch(DB+'.json'), d=await r.json();
+    const r=await fetch(DB+'.json'), d=await r.json(); allOrders=d||{};
     if(!d){ box.innerHTML='<p style="text-align:center;color:#9ca3af;padding:30px 0;">Belum ada pesanan masuk...</p>'; return; }
     box.innerHTML=Object.entries(d).reverse().map(([k,o])=>{
       const bg=o.status==='Menunggu Bayar'?'background:#fef3c7;color:#92400e':o.status==='Dimasak'?'background:#dbeafe;color:#1e40af':'background:#dcfce7;color:#166534';
-      return `<div class="ocard"><div style="display:flex;justify-content:space-between;align-items:start;border-bottom:1px solid #f0ece1;padding-bottom:10px;margin-bottom:10px;"><div><span style="font-size:11px;color:#6b7280;">${o.timeString} &bull; <strong>${o.orderType}</strong></span><h3 style="font-family:Georgia,serif;font-size:18px;margin-top:2px;">${o.customerName}</h3></div><span style="padding:4px 10px;border-radius:99px;font-size:11px;font-weight:700;${bg}">${o.status}</span></div><ul style="list-style:none;font-size:13.5px;margin-bottom:8px;">${o.items.map(i=>`<li style="margin-bottom:3px;">&bull; <strong>${i.qty}x</strong> ${i.name}</li>`).join('')}</ul>${o.packagingFee>0?`<p style="font-size:11.5px;color:#92400e;">+ Kemasan: Rp ${o.packagingFee.toLocaleString('id-ID')}</p>`:''}${o.note?`<p style="font-size:12px;background:#fefce8;padding:7px 9px;border-radius:8px;margin-top:5px;"><strong>Catatan:</strong> ${o.note}</p>`:''}<div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid #f0ece1;"><span style="font-weight:800;font-size:15px;color:var(--ed);">Rp ${o.total.toLocaleString('id-ID')}</span><div style="display:flex;gap:6px;">${o.status==='Menunggu Bayar'?`<button onclick="updSt('${k}','Dimasak')" style="background:var(--ed);color:var(--gl);border:none;padding:7px 11px;border-radius:9px;font-size:11.5px;font-weight:700;">Lunas &amp; Masak</button>`:''}${o.status==='Dimasak'?`<button onclick="updSt('${k}','Selesai')" style="background:#15803d;color:#fff;border:none;padding:7px 11px;border-radius:9px;font-size:11.5px;font-weight:700;">Selesai</button>`:''}<button onclick="delOrd('${k}')" style="background:#fee2e2;color:#b91c1c;border:none;padding:7px 10px;border-radius:9px;font-size:11.5px;font-weight:700;">Hapus</button></div></div></div>`;
+      return `<div class="ocard"><div style="display:flex;justify-content:space-between;align-items:start;border-bottom:1px solid #f0ece1;padding-bottom:10px;margin-bottom:10px;"><div><span style="font-size:11px;color:#6b7280;">${o.timeString} &bull; <strong>${o.orderType}</strong></span><h3 style="font-family:Georgia,serif;font-size:18px;margin-top:2px;">${o.customerName}</h3></div><span style="padding:4px 10px;border-radius:99px;font-size:11px;font-weight:700;${bg}">${o.status}</span></div><ul style="list-style:none;font-size:13.5px;margin-bottom:8px;">${(o.items||[]).map(i=>`<li style="margin-bottom:3px;">&bull; <strong>${i.qty}x</strong> ${i.name}</li>`).join('')}</ul>${o.packagingFee>0?`<p style="font-size:11.5px;color:#92400e;">+ Kemasan: Rp ${o.packagingFee.toLocaleString('id-ID')}</p>`:''}${o.note?`<p style="font-size:12px;background:#fefce8;padding:7px 9px;border-radius:8px;margin-top:5px;"><strong>Catatan:</strong> ${o.note}</p>`:''}<div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid #f0ece1;flex-wrap:wrap;gap:6px;"><span style="font-weight:800;font-size:15px;color:var(--ed);">Rp ${o.total.toLocaleString('id-ID')}</span><div style="display:flex;gap:5px;"><button onclick="editOrd('${k}')" style="background:#fef3c7;color:#92400e;border:1px solid #f59e0b;padding:7px 10px;border-radius:9px;font-size:11.5px;font-weight:700;">Edit</button>${o.status==='Menunggu Bayar'?`<button onclick="updSt('${k}','Dimasak')" style="background:var(--ed);color:var(--gl);border:none;padding:7px 11px;border-radius:9px;font-size:11.5px;font-weight:700;">Lunas &amp; Masak</button>`:''}${o.status==='Dimasak'?`<button onclick="updSt('${k}','Selesai')" style="background:#15803d;color:#fff;border:none;padding:7px 11px;border-radius:9px;font-size:11.5px;font-weight:700;">Selesai</button>`:''}<button onclick="delOrd('${k}')" style="background:#fee2e2;color:#b91c1c;border:none;padding:7px 10px;border-radius:9px;font-size:11.5px;font-weight:700;">Hapus</button></div></div></div>`;
     }).join('');
   } catch(e){}
 }
 async function updSt(k,s){ await fetch(`${DB}/${k}.json`,{method:'PATCH',body:JSON.stringify({status:s})}); loadOrd(); }
 async function delOrd(k){ if(confirm('Hapus pesanan ini?')){ await fetch(`${DB}/${k}.json`,{method:'DELETE'}); loadOrd(); } }
+if('serviceWorker' in navigator){ navigator.serviceWorker.register('/sw.js'); }
 render();
-    if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js'); }
 </script>
 </body>
 </html>
